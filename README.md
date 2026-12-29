@@ -6,10 +6,7 @@ Mengqian Li, Yuanxu Wang, Xingwang Cheng, Yurong Qian and Hua Sun
 
 Unpublished manuscript
 
-SMR-Net estimates additive noise in a single-channel seismic section and subtracts
-it from the input. The [PyTorch model](model.py) combines local feature extraction
-(`GCB`), multi-branch context aggregation (`MRGA`) and decoder fusion (`DHFS`).
-The default model has 7,890,324 trainable parameters.
+Tracing weak reflections across seismic records requires preserving both the geometry of an event and its local waveform. Where dip or curvature changes, the neighboring traces that provide useful context also change. We present SMR-Net, a residual network that uses spatial context to guide seismic random-noise attenuation at two stages.
 
 ## Run the model
 
