@@ -13,7 +13,7 @@ import numpy as np
 import torch
 import torch.nn as nn
 
-from dataset import DatasetConfig, build_test_loader, read_dataset_metadata
+from dataset import MODEL_AXES, DatasetConfig, build_test_loader, checkpoint_axes, read_dataset_metadata
 from metrics import MetricAccumulator
 from model import (
     ARCHITECTURE_ID,
@@ -235,12 +235,15 @@ def main(argv: Sequence[str] | None = None) -> dict[str, float]:
         enforce_default_counts=args.enforce_default_counts,
     )
     metadata = read_dataset_metadata(dataset_config.root, dataset_config.sigma)
+    if checkpoint_axes(checkpoint, metadata) == "space_time":
+        model.transpose_spatial_weights_()
     loader = build_test_loader(dataset_config, metadata, device)
     amp_enabled = args.amp and device.type == "cuda"
     metrics, rows = evaluate_model(model, loader, device, amp_enabled)
     metrics.update(
         {
             "architecture_id": ARCHITECTURE_ID,
+            "prediction_axes": MODEL_AXES,
             "sigma": args.sigma,
             "trainable_parameters": float(parameters),
             "checkpoint_epoch": float(

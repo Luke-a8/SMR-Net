@@ -149,10 +149,9 @@ def _context_parameter_target(channels: int) -> int:
 
 
 class MRGA(nn.Module):
-    """Multi-receptive-field gated aggregation on the stored H and W axes.
+    """Horizontal filters span traces or shots, vertical filters span time.
 
-    Horizontal means along W and vertical along H. The survey determines
-    which axis represents time. All four depthwise branches have zero bias.
+    All four depthwise branches use b = 0 in the branch response equation.
     """
 
     def __init__(self, channels: int) -> None:
@@ -290,7 +289,7 @@ class DHFS(nn.Module):
 
 
 class SMRNet(nn.Module):
-    """Final SMR-Net seismic denoising network."""
+    """Denoise [batch, channel, time sample, trace or shot] tensors."""
 
     def __init__(
         self,
@@ -350,6 +349,27 @@ class SMRNet(nn.Module):
         self.dec2 = stage(c2)
         self.dec1 = stage(c1)
         self.noise_head = nn.Conv2d(c1, out_channels, 1)
+
+    @torch.no_grad()
+    def transpose_spatial_weights_(self) -> None:
+        """Express a space-by-time model on the transposed grid, before training.
+
+        For input X this implements f_new(X.T) = f_old(X).T up to rounding.
+        Swapping the strip filters requires swapping their routing logits too.
+        Apply once to initialization or loaded weights, before creating an optimizer.
+        """
+        for layer in self.modules():
+            if isinstance(layer, (nn.Conv2d, nn.ConvTranspose2d)):
+                h, w = layer.kernel_size
+                if h == w and h > 1:
+                    layer.weight.copy_(layer.weight.transpose(-2, -1).clone())
+            elif isinstance(layer, MRGA):
+                horizontal, vertical = layer.horizontal.weight, layer.vertical.weight
+                saved = horizontal.clone()
+                horizontal.copy_(vertical.transpose(-2, -1))
+                vertical.copy_(saved.transpose(-2, -1))
+                for parameter in (layer.router.weight, layer.router.bias):
+                    parameter.copy_(parameter[[0, 2, 1, 3]])
 
     def forward(
         self,

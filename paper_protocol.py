@@ -7,7 +7,7 @@ from pathlib import Path
 
 import torch
 
-from dataset import DEFAULT_SPLIT_COUNTS, read_dataset_metadata
+from dataset import DEFAULT_SPLIT_COUNTS, MODEL_AXES, read_dataset_metadata, storage_axes
 from evaluate import safe_torch_load
 from model import ARCHITECTURE_ID, ModelConfig, REFERENCE_TRAINABLE_PARAMETERS, SMRNet
 
@@ -24,6 +24,7 @@ def validate_run(config: dict) -> str:
         raise ValueError("Expected a MAVO or VSP dataset")
     preparation = metadata["preparation"]
     if (metadata["patch_shape"] != [128, 128]
+            or storage_axes(metadata) != ("space_time" if survey == "MAVO" else MODEL_AXES)
             or metadata["split_counts"] != DEFAULT_SPLIT_COUNTS
             or preparation["split_seed"] != 2026
             or (survey == "VSP" and preparation["crop_seed"] != 2026)
@@ -42,7 +43,8 @@ def validate_run(config: dict) -> str:
             or training["seed"] not in SEEDS):
         raise ValueError("Unexpected training noise level or seed")
     for settings, expected in (
-        (data, dict(batch_size=8, train_noise_mode="dynamic", enforce_default_counts=True)),
+        (data, dict(model_axes=MODEL_AXES, batch_size=8, train_noise_mode="dynamic",
+                    enforce_default_counts=True)),
         (training, dict(epochs=200, learning_rate=1e-4, weight_decay=1e-4,
                         grad_clip=1.0, scheduler_factor=0.5, scheduler_patience=10,
                         min_learning_rate=1e-7, amp=True, deterministic=True)),

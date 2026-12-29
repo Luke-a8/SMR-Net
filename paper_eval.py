@@ -10,20 +10,30 @@ import torch
 import torch.nn.functional as F
 from torch.utils.data import DataLoader, Dataset
 
-from dataset import SeismicPairDataset
+from dataset import SeismicPairDataset, swap_if_needed
 from evaluate import (evaluate_model, prepare_output_directory, resolve_device,
                       write_json, write_rows_csv)
 from paper_protocol import TEST_SIGMAS, load_best
 from prepare_dataset import noisy_patch, stable_seed
 
 
-def time_trace(array: np.ndarray, survey: str) -> np.ndarray:
-    """Convert only the final two axes for display and signal analysis."""
-    if survey == "MAVO":
-        return array.swapaxes(-1, -2)
-    if survey == "VSP":
-        return array
-    raise ValueError(f"Unknown survey {survey}")
+def median_rms_index(pairs) -> int:
+    """Choose the first sorted reference closest to the median patch RMS."""
+    rms = np.array([pairs[i][1].double().square().mean().sqrt().item()
+                    for i in range(len(pairs))])
+    return int(np.argmin(np.abs(rms - np.median(rms))))
+
+
+def trace_errors(reference, restored, windows):
+    """Compute RMSE on one-based, inclusive time intervals at full precision."""
+    residual = np.asarray(restored, dtype=np.float64) - reference
+    rows = []
+    for first, last in windows:
+        if not 1 <= first <= last <= len(residual):
+            raise ValueError(f"Invalid time window [{first}, {last}]")
+        rmse = np.sqrt(np.mean(residual[first - 1:last] ** 2))
+        rows.append(dict(first=first, last=last, rmse=float(rmse)))
+    return rows
 
 
 class FixedNoise(Dataset):
@@ -39,14 +49,18 @@ class FixedNoise(Dataset):
     def __getitem__(self, index):
         original, clean, name = self.pairs[index]
         seed = stable_seed(42, "test", name, self.sigma)
-        noisy = torch.from_numpy(noisy_patch(clean.numpy(), self.sigma, seed))
+        # The fixed RNG fills the patch in the original SEG-Y crop order.
+        axes = self.pairs.storage_axes
+        raw = swap_if_needed(clean, axes)
+        generated = torch.from_numpy(noisy_patch(raw.numpy(), self.sigma, seed))
+        noisy = swap_if_needed(generated, axes)
         if self.pairs.sigma == self.sigma and not torch.equal(noisy, original):
             raise ValueError(f"Stored test noise disagrees with the generation protocol for {name}")
         return noisy, clean, name
 
 
 @torch.inference_mode()
-def inspect_patch(model, noisy, clean, survey: str, trace: int) -> dict:
+def inspect_patch(model, noisy, clean, trace: int) -> dict:
     """Observe the first router and last retention gate without changing inference."""
     captured = {}
 
@@ -71,7 +85,7 @@ def inspect_patch(model, noisy, clean, survey: str, trace: int) -> dict:
         "routing_native": weights[0],
         "routing": F.interpolate(weights, size=noisy.shape[-2:], mode="nearest")[0],
     }
-    arrays = {k: time_trace(t.cpu().numpy(), survey) for k, t in tensors.items()}
+    arrays = {k: t.cpu().numpy() for k, t in tensors.items()}
     if not 1 <= trace <= arrays["reference"].shape[1]:
         raise ValueError("Trace number outside the displayed patch")
     arrays["mean_retention_by_time"] = arrays["retention"].mean(axis=1)
@@ -92,8 +106,10 @@ def main(argv=None):
         command.add_argument("--checkpoint", required=True, type=Path)
         command.add_argument("--output-dir", required=True, type=Path)
         command.add_argument("--device", default="auto")
-    maps.add_argument("--index", type=int, default=0, help="Zero-based sorted test patch index")
-    maps.add_argument("--trace", type=int, default=51, help="One-based trace within the patch")
+    maps.add_argument("--index", type=int, help="Sorted test index (default: nearest median RMS)")
+    maps.add_argument("--trace", type=int, help="One-based column (MAVO 51, VSP 64)")
+    maps.add_argument("--window", type=int, nargs=2, action="append", metavar=("FIRST", "LAST"),
+                      help="Inclusive one-based time interval for trace RMSE. Repeat as needed.")
     args = parser.parse_args(argv)
     device = resolve_device(args.device)
     model, survey, sigma, seed = load_best(
@@ -105,13 +121,20 @@ def main(argv=None):
         raise ValueError("Expected exactly 1000 held-out patches")
     metadata = dict(survey=survey, training_sigma=sigma, seed=seed, device=str(device))
     if args.action == "maps":
-        if not 0 <= args.index < len(pairs):
+        index = median_rms_index(pairs) if args.index is None else args.index
+        trace = args.trace if args.trace is not None else (51 if survey == "MAVO" else 64)
+        if not 0 <= index < len(pairs):
             parser.error("Test index outside the split")
-        noisy, clean, name = pairs[args.index]
-        arrays = inspect_patch(model, noisy.to(device), clean, survey, args.trace)
+        noisy, clean, name = pairs[index]
+        arrays = inspect_patch(model, noisy.to(device), clean, trace)
+        if args.window:
+            rows = trace_errors(arrays["reference_trace"], arrays["restored_trace"], args.window)
+            metadata.update(windows=rows, mean_rmse=float(np.mean([r["rmse"] for r in rows])))
         output = prepare_output_directory(args.output_dir, False)
         np.savez_compressed(output / "maps.npz", **arrays)
-        metadata.update(patch=name, trace=args.trace, axes=["time", "trace_or_shot"],
+        metadata.update(patch=name, index=index, trace=trace,
+                        selection="median_rms" if args.index is None else "index",
+                        axes=["time", "trace" if survey == "MAVO" else "shot"],
                         branches=["local", "horizontal", "vertical", "dilated"])
     else:
         output = prepare_output_directory(args.output_dir, False)

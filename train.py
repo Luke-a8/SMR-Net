@@ -18,7 +18,7 @@ import numpy as np
 import torch
 import torch.nn as nn
 
-from dataset import DatasetConfig, build_loaders, read_dataset_metadata
+from dataset import MODEL_AXES, DatasetConfig, build_loaders, read_dataset_metadata, storage_axes
 from metrics import MetricAccumulator
 from model import (
     ARCHITECTURE_ID,
@@ -500,6 +500,7 @@ def build_run_config(
         "model": model_config.to_dict(),
         "data": {
             "root": str(dataset_config.root),
+            "model_axes": MODEL_AXES,
             "sigma": dataset_config.sigma,
             "train_noise_mode": dataset_config.train_noise_mode,
             "batch_size": dataset_config.batch_size,
@@ -556,7 +557,11 @@ def main(argv: Sequence[str] | None = None) -> dict[str, float]:
         args.seed,
     )
 
-    model = SMRNet(**model_config.to_dict()).to(device)
+    model = SMRNet(**model_config.to_dict())
+    if storage_axes(metadata) == "space_time":
+        # Preserve the physical orientation of filters for a given random seed.
+        model.transpose_spatial_weights_()
+    model.to(device)
     parameters = count_trainable_parameters(model)
     if parameters != REFERENCE_TRAINABLE_PARAMETERS:
         raise RuntimeError(

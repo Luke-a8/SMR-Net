@@ -16,6 +16,42 @@ from torch.utils.data import DataLoader, Dataset
 
 SPLITS = ("train", "val", "test")
 DEFAULT_SPLIT_COUNTS = {"train": 8000, "val": 1000, "test": 1000}
+MODEL_AXES = "time_space"
+
+
+def storage_axes(metadata: Mapping[str, Any]) -> str:
+    """Read the on-disk order, including survey files predating axis labels."""
+    survey = str(metadata.get("dataset_name", "")).upper().split()
+    default = "space_time" if survey[:1] == ["MAVO"] else MODEL_AXES
+    order = metadata.get("storage", {}).get("axes", default)
+    if order not in (MODEL_AXES, "space_time"):
+        raise ValueError(f"Unknown patch storage axes: {order!r}")
+    return order
+
+
+def checkpoint_axes(checkpoint: Mapping[str, Any], metadata: Mapping[str, Any]) -> str:
+    """Older training runs and v1 exports used the dataset's on-disk axes."""
+    if "config" in checkpoint:
+        config = checkpoint["config"]
+        axes = config.get("data", {}).get("model_axes")
+        if axes is None:
+            axes = storage_axes(config.get("dataset_metadata", metadata))
+    elif checkpoint.get("format_version") == 1:
+        axes = storage_axes(metadata)
+    else:
+        axes = checkpoint.get("model_axes", MODEL_AXES)
+    if axes not in (MODEL_AXES, "space_time"):
+        raise ValueError(f"Unknown model axes: {axes!r}")
+    return axes
+
+
+def swap_if_needed(tensor: torch.Tensor, axes: str) -> torch.Tensor:
+    """Convert between disk and network order. The transform is its own inverse."""
+    if axes == MODEL_AXES:
+        return tensor
+    if axes == "space_time":
+        return tensor.transpose(-2, -1).contiguous()
+    raise ValueError(f"Unknown patch storage axes: {axes!r}")
 
 
 @dataclass(frozen=True)
@@ -70,7 +106,7 @@ def read_dataset_metadata(dataset_root: str | Path, sigma: float) -> dict[str, A
 
 
 class SeismicPairDataset(Dataset):
-    """Load clean/noisy ``.npy`` pairs that share the same relative path."""
+    """Check pairs in disk order and return [channel, time, trace or shot]."""
 
     def __init__(
         self,
@@ -92,6 +128,10 @@ class SeismicPairDataset(Dataset):
 
         self.dynamic_noise = split == "train" and train_noise_mode == "dynamic"
         self.sigma = float(sigma)
+        config_path = Path(dataset_root) / "dataset_config.json"
+        metadata = (json.loads(config_path.read_text(encoding="utf-8"))
+                    if config_path.is_file() else {})
+        self.storage_axes = storage_axes(metadata)
         self.clean_root = Path(dataset_root) / "clean" / split
         self.noisy_root = (
             Path(dataset_root) / "noisy" / sigma_tag(sigma) / split
@@ -177,6 +217,9 @@ class SeismicPairDataset(Dataset):
                 np.ascontiguousarray(noisy)
             ).unsqueeze(0)
 
+        # Draw dynamic noise in disk order to preserve the seeded sample pairs.
+        noisy_tensor = swap_if_needed(noisy_tensor, self.storage_axes)
+        clean_tensor = swap_if_needed(clean_tensor, self.storage_axes)
         if self.return_path:
             return noisy_tensor, clean_tensor, relative.as_posix()
         return noisy_tensor, clean_tensor
@@ -289,6 +332,10 @@ def build_test_loader(
 
 
 __all__ = (
+    "MODEL_AXES",
+    "storage_axes",
+    "checkpoint_axes",
+    "swap_if_needed",
     "DEFAULT_SPLIT_COUNTS",
     "DatasetConfig",
     "SeismicPairDataset",

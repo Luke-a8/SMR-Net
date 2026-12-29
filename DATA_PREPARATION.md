@@ -65,6 +65,16 @@ the global seed (42), split name, patch filename and sigma. Preserve filenames
 for repeatability. Training uses fresh Gaussian noise by default. Validation
 and testing always use the fixed noisy patches.
 
+## Network input order
+
+The files preserve the original crop order. The `storage.axes` field of
+`dataset_config.json` records `space_time` for MAVO and `time_space` for VSP.
+For older files the loader infers the order from the survey name.
+The loader pairs the reference with its noisy observation in file order,
+then transposes both MAVO arrays once. Both surveys reach SMR-Net as
+`[batch, channel, time sample, trace or shot]`. Pass the generated files
+directly to the loader without transposing them yourself.
+
 ## Expected output
 
 Each dataset has 8,000 training, 1,000 validation and 1,000 test patches.

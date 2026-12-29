@@ -1,4 +1,4 @@
-# Reproducing the full SMR-Net experiments
+# Reproducing SMR-Net
 
 Start with the [CPU example](README.md#run-the-cpu-example). For the survey
 experiments, verify the [two SEG-Y inputs](DATA_SOURCES.md), then follow
@@ -14,11 +14,8 @@ Run all commands from the repository root. Outputs stay on the local machine.
 | Fig. 14 | [paper_eval.py](paper_eval.py) | Four test noise levels with one fixed model per survey |
 | SMR-Net cost in Table 12 | [benchmark.py](benchmark.py) | Parameter count, arithmetic conventions and batch-one latency |
 
-The release covers the complete SMR-Net. It excludes comparison methods,
-ablation variants, processed data, trained checkpoints and recorded results.
-Consequently it does not regenerate comparative rankings, ablation panels
-or the original publication figures. Generate your own checkpoints before
-running the diagnostics. Only load checkpoints from a trusted source.
+Train SMR-Net locally before running the diagnostics. Use the checkpoint
+with the highest validation PSNR. Only load checkpoints from a trusted source.
 
 ## Environment
 
@@ -49,14 +46,20 @@ uses a stride-one 3 × 3 average with replicated boundaries. The skip path
 retains the local mean and gates the signed detail using decoder features
 and the magnitude of that detail.
 
-| Survey | Stored H (vertical) | Stored W (horizontal) | Display as time by space |
+| Survey | File rows | File columns | Loader operation |
 | --- | --- | --- | --- |
-| MAVO | Trace, including four reflected traces on each side | Time sample | Transpose each output map |
+| MAVO | Trace, including four reflected traces on each side | Time sample | Transpose both paired arrays |
 | VSP | Time sample | Shot at a fixed receiver | Keep the original orientation |
 
-Keep this storage order through training and inference. A 1 × 15 kernel
-acts along W in both cases. The horizontal and vertical branch names refer
-to tensor axes. In MAVO a displayed trace number refers to the padded patch.
+In every network layer H follows time and W follows space. The 1 × 15
+branch spans traces or shots and the 15 × 1 branch spans time. All exported
+maps already use this orientation. For MAVO, the seeded initialization is
+expressed on the transposed grid. This transposes the square kernels and
+exchanges the two strip kernels and their router outputs together. The
+parameter count is unchanged. Floating-point summation order can affect
+optimization, so train from scratch for new scores.
+
+In MAVO a displayed trace number refers to the padded patch.
 For example, trace 51 is stored row 50 (zero-based) and corresponds to
 original trace 47 (one-based). For VSP, column 51 is the 51st shot in the crop.
 
@@ -106,12 +109,16 @@ patch metrics. `protocol.json` records the training condition.
 ## Inspect one held-out patch
 
 ```bash
-python paper_eval.py maps --data-root data/MAVO --checkpoint runs/MAVO/sigma_0.10/seed_42/best_model.pth --output-dir evaluation/MAVO/maps --index 0 --trace 51 --device cpu
+python paper_eval.py maps --data-root data/MAVO --checkpoint runs/MAVO/sigma_0.10/seed_42/best_model.pth --output-dir evaluation/MAVO/maps --trace 51 --window 40 55 --window 111 126 --device cpu
 ```
 
-This example uses the first sorted test patch. Change `--index` (zero-based)
-and `--trace` (one-based) to inspect another location. The model runs in
-FP32. Use `protocol.json` to identify the patch, survey, seed and branch order.
+By default, select the reference whose RMS amplitude is closest to the
+test-set median, breaking ties by sorted filename. Use `--index` (zero-based)
+to select a specific patch. The one-based `--trace` defaults to 51 for MAVO
+and 64 for VSP. Each optional `--window FIRST LAST` uses one-based inclusive
+time indices. The example computes two window errors on the selected patch.
+`protocol.json` records the patch, survey, seed, branch order, individual
+window RMSEs and their arithmetic mean. The model runs in FP32.
 `maps.npz` contains the following arrays in time-by-space orientation.
 
 - `reference`, `noisy`, `restored` and `predicted_noise` preserve normalized
@@ -136,13 +143,11 @@ an operation breakdown for one 1 × 1 × 128 × 128 forward pass. A multiply-add
 counts as two operations. Bias, normalization, activations, softmax, pooling,
 reductions and elementwise arithmetic are included. Views, data movement
 and padding are excluded. See `operation_counts` for the per-operator costs.
-Do not compare these totals directly to convolution-only MAC counts.
 
-The second command requires a CUDA GPU. Use an idle GPU for comparison.
+The second command requires an idle CUDA GPU.
 It preloads the first 200 lexicographically sorted MAVO test inputs at
 sigma 0.10. Each of three rounds warms up for 20 requests and times 200
 single-patch requests with FP32 weights and FP16 autocast. Synchronization
 brackets the timed section, including transfers from CPU to GPU and back.
 The reported median pools all 600 requests. Disk access and model loading
-are excluded. The paper used an NVIDIA A40. This standalone measurement
-does not reproduce the scheduling of other models in a multi-method run.
+are excluded. The paper used an NVIDIA A40.

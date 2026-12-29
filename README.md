@@ -11,6 +11,25 @@ it from the input. The [PyTorch model](model.py) combines local feature extracti
 (`GCB`), multi-branch context aggregation (`MRGA`) and decoder fusion (`DHFS`).
 The default model has 7,890,324 trainable parameters.
 
+## Run the model
+
+After installation, the following forward pass uses randomly initialized
+weights. Input and output axes are batch, channel, time sample and spatial
+position (trace for MAVO, shot for VSP). The data loader handles the
+on-disk orientation of both surveys.
+
+```python
+import torch
+from model import SMRNet
+
+torch.manual_seed(42)
+model = SMRNet().eval()
+x = torch.randn(1, 1, 128, 128)
+with torch.inference_mode():
+    restored, noise = model(x, return_noise=True)
+torch.testing.assert_close(restored + noise, x)
+```
+
 ## Install
 
 Use 64-bit Python 3.12 and a fresh virtual environment.
@@ -53,11 +72,9 @@ runs, in addition to the software environment.
    Check the filenames, sizes and SHA-256 digests in [Data sources](DATA_SOURCES.md).
 2. Follow the [preparation tutorial](DATA_PREPARATION.md) to extract,
    split and normalize the data and generate local noise realizations.
-3. Follow the [user guide](USER_GUIDE.md) to train, evaluate, export weights
-   or repeat the two noise levels and three training seeds for each dataset.
-4. Use the [paper protocol](PAPER_PROTOCOL.md) to check the six runs per
-   survey, evaluate one fixed model across four noise levels, extract
-   routing and retention maps, and measure model cost.
+3. Follow the [single-model tutorial](USER_GUIDE.md#train-one-model) to train,
+   evaluate and export SMR-Net. Use [the protocol](PAPER_PROTOCOL.md) to
+   check settings, inspect one patch or measure the model cost.
 
 The repository contains source code, tests and documentation. The surveys are
 distributed by their original providers. Prepared patches, split lists,

@@ -6,6 +6,7 @@ from pathlib import Path
 
 import torch
 
+from dataset import MODEL_AXES, checkpoint_axes
 from model import ARCHITECTURE_ID, ModelConfig, SMRNet
 
 
@@ -23,8 +24,11 @@ def main(argv=None) -> None:
     config = ModelConfig(**checkpoint["config"]["model"])
     model = SMRNet(**config.to_dict())
     model.load_state_dict(checkpoint["model_state"], strict=True)
+    if checkpoint_axes(checkpoint, {}) == "space_time":
+        model.transpose_spatial_weights_()
     payload = {
-        "format_version": 1,
+        "format_version": 2,
+        "model_axes": MODEL_AXES,
         "architecture_id": ARCHITECTURE_ID,
         "model_config": config.to_dict(),
         "model_state": model.state_dict(),

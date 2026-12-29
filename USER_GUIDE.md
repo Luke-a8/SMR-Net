@@ -13,8 +13,9 @@ python train.py --data-root data/MAVO --output-dir runs/single --sigma 0.10 --se
 
 The loader reads `dataset_config.json` and paired 2D float32 NumPy arrays.
 See the [example configuration](dataset_config.example.json). Model inputs have
-shape `[batch, 1, height, width]`. For survey runs the spatial shape is
-128 by 128. The model estimates the noise, then subtracts it from the input.
+shape `[batch, 1, time, space]`. Each survey patch contains 128 time samples
+and 128 spatial positions. For VSP, substitute `data/VSP` and a fresh output
+directory in the commands. The model estimates noise and subtracts it from the input.
 
 | Option | Default | Effect |
 | --- | --- | --- |
@@ -44,7 +45,7 @@ To resume an interrupted run, repeat the training command with the same paths
 and settings and append `--resume runs/single/last_model.pth`. Keep both
 checkpoints in the original directory. Set `--epochs` to the total desired
 epoch count. Worker-local random streams can differ after restarting with
-multiple workers. Use uninterrupted runs for comparisons.
+multiple workers. Use an uninterrupted run for reproducibility.
 
 ## Evaluate a checkpoint
 
@@ -56,7 +57,17 @@ Use a checkpoint from your own training run. Evaluation uses the fixed test
 pairs and writes aggregate JSON and per-patch CSV metrics. The optional
 `--save-predictions` flag writes float32 arrays under `predictions/denoised`
 and `predictions/predicted_noise`, preserving the original relative filenames.
-The outputs retain normalized amplitudes without clipping.
+The outputs retain normalized amplitudes without clipping. Predictions use
+time by trace (MAVO) or time by shot (VSP). To check the reconstruction
+against an original MAVO file, compare the sum of the two outputs with
+`np.load(noisy_path).T`. VSP files need no transpose.
+
+Training records and inference exports identify the model axes. For a
+legacy training checkpoint, evaluation and export read the original survey
+metadata and convert space-by-time filters once. A version 1 inference export
+must be used with its original survey. A bare state dictionary is assumed
+to use time by space. Start a new run if a checkpoint lacks training axis
+metadata, since the optimizer state also depends on the axis convention.
 
 - PSNR and SSIM use patches clipped to `[-1, 1]` and mapped to `[0, 1]`
   with `data_range=1`. SSIM uses the scikit-image default window of 7 by 7.
@@ -102,5 +113,5 @@ for the precise checks and additional evaluations.
 The original training environment used Linux, Python 3.9.7, PyTorch 2.5.1
 and NumPy 1.23.5 with CUDA. The installation in this release targets Python
 3.12. Library versions, device type, batch size and worker count can affect
-numerical results. For direct comparisons, keep the split seeds, model
+numerical results. To repeat a run, keep the split seeds, model
 defaults and training settings unchanged and record the local environment.

@@ -93,8 +93,11 @@ class MetricTests(unittest.TestCase):
 
 
 class ModelTests(unittest.TestCase):
-    def test_public_model_exposes_no_variant_switch(self):
-        self.assertNotIn("variant", inspect.signature(SMRNet).parameters)
+    def test_model_defaults(self):
+        options = inspect.signature(SMRNet).parameters
+        self.assertEqual(options["base_channels"].default, 31)
+        self.assertEqual(options["blocks_per_stage"].default, 2)
+        self.assertEqual(options["residual_scale"].default, 1.0)
 
     def test_reference_parameter_count(self):
         model = SMRNet()
@@ -161,6 +164,15 @@ class PreparationTests(unittest.TestCase):
             loader = SeismicPairDataset(root / "first", "test", 0.1,
                                        expected_shape=metadata["patch_shape"])
             noisy, clean = loader[0]
+            for tensor, folder in ((clean, loader.clean_root), (noisy, loader.noisy_root)):
+                stored = np.load(folder / loader.relative_paths[0])
+                np.testing.assert_array_equal(tensor[0].numpy(), stored.T)
+            dynamic = SeismicPairDataset(root / "first", "train", 0.1, train_noise_mode="dynamic")
+            torch.manual_seed(42)
+            sample, target = dynamic[0]
+            torch.manual_seed(42)
+            expected = target + 0.1 * torch.randn(1, 128, 128).transpose(1, 2)
+            self.assertTrue(torch.equal(sample, expected))
             self.assertEqual(tuple(clean.shape), (1, 128, 128))
             self.assertFalse(np.array_equal(noisy.numpy(), clean.numpy()))
             with (root / "first/manifests/pairs.csv").open() as handle:
@@ -199,6 +211,8 @@ class PreparationTests(unittest.TestCase):
             expected = normalize(raw[3:131, 4:132], "vsp")[0]
             actual = np.load(root / "out/clean/test/test.npy")
             np.testing.assert_array_equal(actual, expected)
+            pair = SeismicPairDataset(root / "out", "test", 0.1)[0]
+            np.testing.assert_array_equal(pair[1][0].numpy(), expected)
             bad = copy.deepcopy(rows)
             bad[0]["patch_file"] = "../escape.npy"
             with self.assertRaises(ValueError):
