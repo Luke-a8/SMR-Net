@@ -70,8 +70,8 @@ runs, in addition to the software environment.
 2. Follow the [preparation tutorial](DATA_PREPARATION.md) to extract,
    split and normalize the data and generate local noise realizations.
 3. Follow the [single-model tutorial](USER_GUIDE.md#train-one-model) to train,
-   evaluate and export SMR-Net. Use [the protocol](PAPER_PROTOCOL.md) to
-   check settings, inspect one patch or measure the model cost.
+   evaluate and export SMR-Net. Use [paper_eval.py](paper_eval.py) to inspect
+   a patch or [benchmark.py](benchmark.py) to measure the model cost.
 
 The repository contains source code, tests and documentation. The surveys are
 distributed by their original providers. Prepared patches, split lists,

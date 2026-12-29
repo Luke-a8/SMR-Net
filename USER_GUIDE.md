@@ -107,11 +107,13 @@ Standard deviations use the sample denominator `n - 1`. A single run has
 an undefined standard deviation. The script rejects repeated seeds and
 incompatible configurations. The `--paper` option also checks the main
 training configuration, dataset metadata, sample counts and seed grid.
-Omit it for exploratory runs. See the [paper protocol](PAPER_PROTOCOL.md)
-for the precise checks and additional evaluations.
+Omit it for exploratory runs. See [paper_protocol.py](paper_protocol.py)
+for the exact checks.
 
-The original training environment used Linux, Python 3.9.7, PyTorch 2.5.1
-and NumPy 1.23.5 with CUDA. The installation in this release targets Python
-3.12. Library versions, device type, batch size and worker count can affect
+The original training environment used Linux, Python 3.9.7, PyTorch 2.5.1,
+CUDA 11.8, NumPy 1.23.5 and scikit-image 0.19.3. For this release, use
+Python 3.12 and [requirements.txt](requirements.txt) as described in the
+[installation guide](README.md#install). Library versions, device type,
+batch size and worker count can affect
 numerical results. To repeat a run, keep the split seeds, model
 defaults and training settings unchanged and record the local environment.
