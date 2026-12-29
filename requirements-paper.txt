@@ -1,0 +1,5 @@
+# Recorded direct dependencies for training and evaluation on Python 3.9.7.
+# Install the PyTorch build for your CUDA runtime first. See PAPER_PROTOCOL.md.
+torch==2.5.1
+numpy==1.23.5
+scikit-image==0.19.3

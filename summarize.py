@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Sequence
 
 from model import ARCHITECTURE_ID
+from paper_protocol import validate_grid, validate_run
 
 
 METRICS = (
@@ -22,7 +23,7 @@ METRICS = (
 )
 
 
-def read_completed_runs(root: Path) -> list[dict]:
+def read_completed_runs(root: Path, *, paper: bool = False) -> list[dict]:
     rows: list[dict] = []
     experiment = None
     for metrics_path in sorted(root.rglob("test_metrics.json")):
@@ -37,6 +38,10 @@ def read_completed_runs(root: Path) -> list[dict]:
         validation = json.loads(validation_path.read_text(encoding="utf-8"))
         if config.get("architecture_id") != ARCHITECTURE_ID:
             continue
+        if paper:
+            validate_run(config)
+            if metrics["num_samples"] != 1000 or validation["num_samples"] != 1000:
+                raise ValueError(f"Expected 1000 samples per held-out split in {run_dir}")
         if (metrics.get("architecture_id") != ARCHITECTURE_ID
                 or metrics.get("sigma") != config["data"]["sigma"]
                 or metrics.get("trainable_parameters") != config["trainable_parameters"]
@@ -59,6 +64,10 @@ def read_completed_runs(root: Path) -> list[dict]:
                 or [float(entry["epoch"]) for entry in history] != list(range(1, len(history) + 1))):
             raise ValueError(f"Incomplete training history in {run_dir}")
         best = max(history, key=lambda entry: float(entry["val_psnr"]))
+        if paper and (not all(math.isfinite(float(h["val_psnr"])) for h in history)
+                      or not math.isclose(validation["output_psnr_db"], metrics["best_val_psnr_db"],
+                                          rel_tol=1e-6, abs_tol=1e-6)):
+            raise ValueError(f"Validation scores disagree with the saved best run in {run_dir}")
         if (float(best["epoch"]) != metrics["best_epoch"]
                 or not math.isclose(float(best["val_psnr"]), metrics["best_val_psnr_db"])):
             raise ValueError(f"Best epoch disagrees with the training history in {run_dir}")
@@ -76,6 +85,8 @@ def read_completed_runs(root: Path) -> list[dict]:
             if not all(math.isfinite(row[f"{split}_{metric}"]) for split in ("test", "val")):
                 raise ValueError(f"Nonfinite {metric} in {run_dir}")
         rows.append(row)
+    if paper:
+        validate_grid(rows)
     return rows
 
 
@@ -132,9 +143,11 @@ def main(argv: Sequence[str] | None = None) -> dict:
     )
     parser.add_argument("--runs-root", type=Path, required=True)
     parser.add_argument("--output-dir", type=Path, required=True)
+    parser.add_argument("--paper", action="store_true",
+                        help="Require the six main runs and the paper settings for one survey")
     args = parser.parse_args(argv)
 
-    rows = read_completed_runs(args.runs_root)
+    rows = read_completed_runs(args.runs_root, paper=args.paper)
     if not rows:
         raise FileNotFoundError(
             f"No completed SMR-Net runs found below {args.runs_root}"

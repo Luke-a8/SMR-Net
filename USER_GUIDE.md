@@ -86,15 +86,18 @@ python reproduce.py --data-root data/VSP --output-root runs/VSP --manifest runs/
 When all runs finish, summarize the two surveys separately.
 
 ```bash
-python summarize.py --runs-root runs/MAVO --output-dir summary/MAVO
-python summarize.py --runs-root runs/VSP --output-dir summary/VSP
+python summarize.py --paper --runs-root runs/MAVO --output-dir summary/MAVO
+python summarize.py --paper --runs-root runs/VSP --output-dir summary/VSP
 ```
 
 Check that each `summary.csv` contains two rows and three seeds per row.
 `runs.csv` lists individual runs. `summary.json` contains both tables.
 Standard deviations use the sample denominator `n - 1`. A single run has
 an undefined standard deviation. The script rejects repeated seeds and
-incompatible configurations.
+incompatible configurations. The `--paper` option also checks the main
+training configuration, dataset metadata, sample counts and seed grid.
+Omit it for exploratory runs. See the [paper protocol](PAPER_PROTOCOL.md)
+for the precise checks and additional evaluations.
 
 The original training environment used Linux, Python 3.9.7, PyTorch 2.5.1
 and NumPy 1.23.5 with CUDA. The installation in this release targets Python

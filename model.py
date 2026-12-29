@@ -109,7 +109,7 @@ class GatedConvolutionalFFN(nn.Module):
 
 
 class GCB(nn.Module):
-    """Local residual feature block used at every encoder/decoder stage."""
+    """Gated convolutional block with two pre-normalized residual paths."""
 
     def __init__(self, channels: int, activation: str, expansion: float) -> None:
         super().__init__()
@@ -149,7 +149,11 @@ def _context_parameter_target(channels: int) -> int:
 
 
 class MRGA(nn.Module):
-    """Multi-branch context module for seismic-event continuity."""
+    """Multi-receptive-field gated aggregation on the stored H and W axes.
+
+    Horizontal means along W and vertical along H. The survey determines
+    which axis represents time. All four depthwise branches have zero bias.
+    """
 
     def __init__(self, channels: int) -> None:
         super().__init__()
@@ -218,7 +222,7 @@ class MRGA(nn.Module):
 
 
 class DHFS(nn.Module):
-    """Upsampling and skip fusion conditioned on noise evidence."""
+    """Dynamic high-frequency screening of the projected skip connection."""
 
     def __init__(
         self,
@@ -365,6 +369,7 @@ class SMRNet(nn.Module):
         x = self.dec3(self.up3(x, e3))
         x = self.dec2(self.up2(x, e2))
         x = self.dec1(self.up1(x, e1))
+        # The manuscript uses residual_scale=1 throughout.
         predicted_noise = self.noise_head(x)
         denoised = noisy - self.residual_scale * predicted_noise
         if return_noise:

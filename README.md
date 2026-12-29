@@ -1,8 +1,8 @@
 # SMR-Net
 
-**SMR-Net: A Structure-Guided Multi-Scale Residual Network for Seismic Data Denoising**
+**SMR-Net: Adaptive spatial aggregation and context-conditioned detail transfer for structure-preserving seismic denoising**
 
-Mengqian Li, Yuanxu Wang, Xingwang Cheng, Jun Zhang and Yurong Qian
+Mengqian Li, Yuanxu Wang, Xingwang Cheng, Yurong Qian and Hua Sun
 
 Unpublished manuscript
 
@@ -55,6 +55,9 @@ runs, in addition to the software environment.
    split and normalize the data and generate local noise realizations.
 3. Follow the [user guide](USER_GUIDE.md) to train, evaluate, export weights
    or repeat the two noise levels and three training seeds for each dataset.
+4. Use the [paper protocol](PAPER_PROTOCOL.md) to check the six runs per
+   survey, evaluate one fixed model across four noise levels, extract
+   routing and retention maps, and measure model cost.
 
 The repository contains source code, tests and documentation. The surveys are
 distributed by their original providers. Prepared patches, split lists,
@@ -65,7 +68,7 @@ on synthetic inputs and cannot establish performance on survey data.
 ## Test the installation
 
 ```bash
-python -m unittest -v test_smrnet
+python -m unittest -v
 ```
 
 ## Citation
@@ -75,9 +78,9 @@ See [CITATION.cff](CITATION.cff) for the author list and the manuscript referenc
 ```bibtex
 @unpublished{li_smrnet,
   author = {Li, Mengqian and Wang, Yuanxu and Cheng, Xingwang and
-            Zhang, Jun and Qian, Yurong},
-  title  = {{SMR-Net}: A Structure-Guided Multi-Scale Residual Network
-            for Seismic Data Denoising},
+            Qian, Yurong and Sun, Hua},
+  title  = {{SMR-Net}: Adaptive spatial aggregation and context-conditioned
+            detail transfer for structure-preserving seismic denoising},
   note   = {Unpublished manuscript}
 }
 ```

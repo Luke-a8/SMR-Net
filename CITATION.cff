@@ -5,19 +5,10 @@ type: software
 license: MIT
 repository-code: "https://github.com/Luke-a8/SMR-Net"
 authors:
-  - family-names: "Li"
-    given-names: "Mengqian"
-  - family-names: "Wang"
-    given-names: "Yuanxu"
-  - family-names: "Cheng"
-    given-names: "Xingwang"
-  - family-names: "Zhang"
-    given-names: "Jun"
-  - family-names: "Qian"
-    given-names: "Yurong"
+  - name: "SMR-Net contributors"
 preferred-citation:
   type: unpublished
-  title: "SMR-Net: A Structure-Guided Multi-Scale Residual Network for Seismic Data Denoising"
+  title: "SMR-Net: Adaptive spatial aggregation and context-conditioned detail transfer for structure-preserving seismic denoising"
   authors:
     - family-names: "Li"
       given-names: "Mengqian"
@@ -25,8 +16,8 @@ preferred-citation:
       given-names: "Yuanxu"
     - family-names: "Cheng"
       given-names: "Xingwang"
-    - family-names: "Zhang"
-      given-names: "Jun"
     - family-names: "Qian"
       given-names: "Yurong"
+    - family-names: "Sun"
+      given-names: "Hua"
   notes: "Unpublished manuscript."
